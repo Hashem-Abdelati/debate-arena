@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  affiliations String[] @default([])
+  createdAt    DateTime @default(now())
+
+  createdRooms DebateRoom[]       @relation("CreatedRooms")
+  participants DebateParticipant[]
+  arguments    ArgumentEntry[]
+  votes        Vote[]
+  sessions     Session[]
+  accounts     Account[]
+}
+
+model DebateRoom {
+  id               String     @id @default(cuid())
+  claim            String
+  category         String?
+  status           RoomStatus @default(WAITING)
+  createdById      String
+  createdAt        DateTime   @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  currentTurnIndex Int        @default(0)
+
+  createdBy    User               @relation("CreatedRooms", fields: [createdById], references: [id])
+  participants DebateParticipant[]
+  turns        DebateTurn[]
+  arguments    ArgumentEntry[]
+  votes        Vote[]
+}
+
+enum RoomStatus {
+  WAITING
+  LIVE
+  FINISHED
+}
+
+model DebateParticipant {
+  id     String @id @default(cuid())
+  roomId String
+  userId String
+  side   Side
+
+  room DebateRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, side])
+  @@unique([roomId, userId])
+}
+
+enum Side {
+  PRO
+  CON
+}
+
+model DebateTurn {
+  id               String   @id @default(cuid())
+  roomId           String
+  turnType         TurnType
+  speakerSide      Side
+  orderIndex       Int
+  timeLimitSeconds Int
+  characterLimit   Int
+  completedAt      DateTime?
+
+  room      DebateRoom      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  arguments ArgumentEntry[]
+}
+
+enum TurnType {
+  OPENING
+  REBUTTAL
+  CLOSING
+}
+
+model ArgumentEntry {
+  id        String   @id @default(cuid())
+  roomId    String
+  turnId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  room DebateRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  turn DebateTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Vote {
+  id             String @id @default(cuid())
+  roomId         String
+  voterId        String
+  persuasiveSide Side
+  evidenceSide   Side
+  respectfulSide Side
+  createdAt      DateTime @default(now())
+
+  room  DebateRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  voter User       @relation(fields: [voterId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, voterId])
+}
+
+// NextAuth required models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
